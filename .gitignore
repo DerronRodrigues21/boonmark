@@ -1,0 +1,28 @@
+# Secrets & local config
+.env
+
+# Local media, database backups & packaged extensions
+covers/
+backups/
+dist/
+*.sql
+*.sql.gz
+*.dump
+*.xpi
+!schema.sql
+!migration_v2.sql
+
+# Local launchd plist (keep only .example tracked)
+com.boonmark.server.plist
+
+# Logs
+*.log
+*.log.*
+logs/
+server.log
+
+# Python & macOS artifacts
+venv/
+__pycache__/
+*.py[cod]
+.DS_Store

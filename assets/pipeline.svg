@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 324" width="100%" height="100%" role="img" aria-label="Boonmark Ingestion, Offline Queue, and 5 MB Cover Pipeline">
+  <defs>
+    <linearGradient id="pipe-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f17"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#6c8cff"/>
+    </marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#5eead4"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f5b942"/>
+    </marker>
+    <style>
+      @keyframes dashMove {
+        to { stroke-dashoffset: -36; }
+      }
+      .line-blue {
+        stroke: #6c8cff;
+        stroke-width: 2.2;
+        stroke-dasharray: 7 5;
+        fill: none;
+        animation: dashMove 1.4s linear infinite;
+      }
+      .line-teal {
+        stroke: #5eead4;
+        stroke-width: 2.2;
+        stroke-dasharray: 7 5;
+        fill: none;
+        animation: dashMove 1.4s linear infinite;
+      }
+      .line-amber {
+        stroke: #f5b942;
+        stroke-width: 2.2;
+        stroke-dasharray: 7 5;
+        fill: none;
+        animation: dashMove 1.7s linear infinite;
+      }
+      .ttl { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif; font-weight: 700; fill: #f1f5f9; }
+      .sub { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif; font-weight: 400; fill: #94a3b8; }
+      .mono { font-family: ui-monospace, 'SF Mono', Menlo, monospace; fill: #cbd5e1; }
+      .track { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 11.5px; font-weight: 700; letter-spacing: 0.8px; }
+    </style>
+  </defs>
+
+  <rect x="2" y="2" width="1096" height="320" rx="18" fill="url(#pipe-bg)" stroke="#23304c" stroke-width="1.5"/>
+
+  <!-- Row 1: Live Path -->
+  <text x="32" y="44" class="track" fill="#6c8cff">LIVE PATH (SERVER ONLINE)</text>
+
+  <g transform="translate(32, 64)">
+    <rect width="216" height="82" rx="12" fill="#151d2e" stroke="#2d3d60" stroke-width="1.4"/>
+    <text x="16" y="29" class="ttl" font-size="14">1. Extension</text>
+    <text x="16" y="50" class="mono" font-size="11.5">POST /log + X-API-Key</text>
+    <text x="16" y="68" class="sub" font-size="11.5">Brave or Android Firefox</text>
+  </g>
+
+  <g transform="translate(292, 64)">
+    <rect width="224" height="82" rx="12" fill="#141c2f" stroke="#6c8cff" stroke-width="1.6"/>
+    <text x="16" y="29" class="ttl" font-size="14">2. FastAPI Gate</text>
+    <text x="16" y="50" class="mono" font-size="11.5">Validate + 30m Debounce</text>
+    <text x="16" y="68" class="sub" font-size="11.5">Host, Origin, 64 KB Body Cap</text>
+  </g>
+
+  <g transform="translate(560, 64)">
+    <rect width="224" height="82" rx="12" fill="#151d2e" stroke="#2d3d60" stroke-width="1.4"/>
+    <text x="16" y="29" class="ttl" font-size="14">3. PostgreSQL 16</text>
+    <text x="16" y="50" class="mono" font-size="11.5">Upsert + read_events</text>
+    <text x="16" y="68" class="sub" font-size="11.5">Returns 200 OK immediately</text>
+  </g>
+
+  <g transform="translate(828, 64)">
+    <rect width="240" height="82" rx="12" fill="#132127" stroke="#2c5e63" stroke-width="1.4"/>
+    <text x="16" y="29" class="ttl" font-size="14">4. Async Cover Task</text>
+    <text x="16" y="50" class="mono" font-size="11.5" fill="#5eead4">DNS IP + 5 MB + chmod 600</text>
+    <text x="16" y="68" class="sub" font-size="11.5">Magic-byte verified, 0 redirects</text>
+  </g>
+
+  <path class="line-blue" d="M 248 105 H 284" marker-end="url(#arr-blue)"/>
+  <path class="line-blue" d="M 516 105 H 552" marker-end="url(#arr-blue)"/>
+  <path class="line-teal" d="M 784 105 H 820" marker-end="url(#arr-teal)"/>
+
+  <!-- Row 2: Offline Fallback Path -->
+  <text x="32" y="194" class="track" fill="#f5b942">OFFLINE FALLBACK (MAC ASLEEP / UNREACHABLE)</text>
+
+  <g transform="translate(32, 210)">
+    <rect width="216" height="82" rx="12" fill="#1c1917" stroke="#574325" stroke-width="1.4"/>
+    <text x="16" y="29" class="ttl" font-size="14">1. Mac Unreachable</text>
+    <text x="16" y="50" class="mono" font-size="11.5">10s timeout / network off</text>
+    <text x="16" y="68" class="sub" font-size="11.5">Never blocks the browser tab</text>
+  </g>
+
+  <g transform="translate(292, 210)">
+    <rect width="224" height="82" rx="12" fill="#1c1917" stroke="#574325" stroke-width="1.4"/>
+    <text x="16" y="29" class="ttl" font-size="14">2. Local offlineQueue</text>
+    <text x="16" y="50" class="mono" font-size="11.5" fill="#f5b942">Max 100 items · Badge "Q"</text>
+    <text x="16" y="68" class="sub" font-size="11.5">Deduplicated in storage.local</text>
+  </g>
+
+  <g transform="translate(560, 210)">
+    <rect width="224" height="82" rx="12" fill="#1c1917" stroke="#574325" stroke-width="1.4"/>
+    <text x="16" y="29" class="ttl" font-size="14">3. Auto-Flush</text>
+    <text x="16" y="50" class="mono" font-size="11.5">15m alarm or Sync Queue</text>
+    <text x="16" y="68" class="sub" font-size="11.5">Replays sequentially on wake</text>
+  </g>
+
+  <!-- Info summary box on bottom-right (keeps grid balanced with zero dead space) -->
+  <g transform="translate(828, 210)">
+    <rect width="240" height="82" rx="12" fill="#0f1522" stroke="#22304b" stroke-width="1.2"/>
+    <text x="16" y="29" class="ttl" font-size="13">Self-Healing Metadata</text>
+    <text x="16" y="50" class="sub" font-size="11.5">Retries missing covers whenever</text>
+    <text x="16" y="66" class="sub" font-size="11.5">cover_file IS NULL on revisit</text>
+  </g>
+
+  <path class="line-amber" d="M 248 251 H 284" marker-end="url(#arr-amber)"/>
+  <path class="line-amber" d="M 516 251 H 552" marker-end="url(#arr-amber)"/>
+
+  <!-- Clean upward replay path routed strictly inside the empty vertical gap -->
+  <path class="line-amber" d="M 672 210 V 172 H 404 V 154" marker-end="url(#arr-amber)"/>
+  <text x="538" y="164" text-anchor="middle" class="mono" font-size="11" fill="#f5b942">Replay on reconnect</text>
+</svg>

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Boonmark</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="popup">
+    <header class="header">
+      <h1>Boonmark</h1>
+      <button id="open-ui-btn" type="button" class="btn btn-subtle">Open UI</button>
+    </header>
+
+    <section class="section">
+      <p id="tab-status" class="muted">Checking active tab...</p>
+      <button id="log-now-btn" type="button" class="btn btn-accent btn-full" disabled>
+        Log Current Page
+      </button>
+      <p id="log-feedback" class="feedback"></p>
+    </section>
+
+    <section class="section divider">
+      <div class="row-between">
+        <span>Log in Private Windows</span>
+        <button id="private-toggle-btn" type="button" class="btn" aria-pressed="true">ON</button>
+      </div>
+      <div id="queue-row" class="row-between hidden">
+        <span id="queue-label" class="muted">0 queued offline</span>
+        <button id="flush-queue-btn" type="button" class="btn">Sync Queue</button>
+      </div>
+    </section>
+
+    <section class="section divider">
+      <div class="row-between">
+        <h2>Allowed Sites</h2>
+        <button id="sync-sites-btn" type="button" class="btn">Sync Sites</button>
+      </div>
+      <div id="sites-list" class="sites-list"></div>
+      <p id="sites-feedback" class="hint"></p>
+    </section>
+
+    <details class="section divider" id="settings-details">
+      <summary class="settings-summary">Server URL &amp; API Key</summary>
+      <form id="server-form" class="key-form">
+        <label class="field-label" for="server-input">Server URL (Mac localhost or Tailscale https)</label>
+        <input
+          id="server-input"
+          type="url"
+          autocomplete="off"
+          placeholder="http://127.0.0.1:8000"
+        >
+        <button type="submit" class="btn">Save Server URL</button>
+        <p id="server-status" class="hint"></p>
+      </form>
+
+      <form id="key-form" class="key-form">
+        <label class="field-label" for="key-input">API Key</label>
+        <p id="key-state" class="muted">Checking...</p>
+        <input
+          id="key-input"
+          type="password"
+          autocomplete="off"
+          placeholder="Paste API_KEY from .env"
+        >
+        <div class="row">
+          <button type="submit" class="btn btn-accent">Save Key</button>
+          <button id="clear-key-btn" type="button" class="btn btn-danger">Clear</button>
+        </div>
+      </form>
+    </details>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

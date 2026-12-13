@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Boonmark</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body class="blur-covers">
+  <header class="topbar">
+    <div class="topbar-row">
+      <div class="brand">
+        <h1>Boonmark</h1>
+        <span id="stats-summary" class="stats-summary">Loading...</span>
+      </div>
+      <div class="topbar-actions">
+        <button id="toggle-blur-btn" type="button" class="btn btn-accent" aria-pressed="true">
+          Privacy Mode: ON
+        </button>
+        <button id="toggle-facets-btn" type="button" class="btn" aria-expanded="false">
+          Filters
+        </button>
+        <button id="sites-btn" type="button" class="btn">
+          Sites
+        </button>
+        <button id="api-key-btn" type="button" class="btn">
+          API Key
+        </button>
+      </div>
+    </div>
+
+    <div class="controls-row">
+      <form id="search-form" class="search-form">
+        <input
+          id="search-input"
+          type="search"
+          maxlength="200"
+          placeholder="Search titles, tags, authors, series, notes, or ID..."
+          autocomplete="off"
+        >
+        <button type="submit" class="btn">Search</button>
+      </form>
+
+      <select id="sort-select" aria-label="Sort entries">
+        <option value="last_read">Last Read</option>
+        <option value="first_read">First Read</option>
+        <option value="most_read">Most Read</option>
+        <option value="rating">Highest Rated</option>
+        <option value="id">Entry ID</option>
+      </select>
+
+      <button id="fav-filter-btn" type="button" class="btn" aria-pressed="false">
+        ♥ Favorites
+      </button>
+      <button id="unrated-filter-btn" type="button" class="btn" aria-pressed="false">
+        Unrated
+      </button>
+      <button id="clear-filters-btn" type="button" class="btn btn-subtle hidden">
+        Clear All
+      </button>
+    </div>
+
+    <div id="active-filters" class="active-filters hidden"></div>
+
+    <section id="facets-panel" class="facets-panel hidden" aria-label="Quick filter facets">
+      <div class="facet-group">
+        <h2>Sites</h2>
+        <div id="facet-sites" class="chip-list"></div>
+      </div>
+      <div class="facet-group">
+        <h2>Top Tags</h2>
+        <div id="facet-tags" class="chip-list"></div>
+      </div>
+      <div class="facet-group">
+        <h2>Top Authors</h2>
+        <div id="facet-authors" class="chip-list"></div>
+      </div>
+      <div class="facet-group">
+        <h2>Top Series</h2>
+        <div id="facet-series" class="chip-list"></div>
+      </div>
+      <div class="facet-group">
+        <h2>Languages</h2>
+        <div id="facet-languages" class="chip-list"></div>
+      </div>
+    </section>
+  </header>
+
+  <main class="main-content">
+    <div id="status-banner" class="status-banner hidden" role="status"></div>
+    <div id="entry-grid" class="entry-grid"></div>
+    <div id="empty-state" class="empty-state hidden">
+      No entries match your current filters.
+    </div>
+
+    <nav id="pagination" class="pagination hidden" aria-label="Pagination">
+      <button id="prev-page-btn" type="button" class="btn">Previous</button>
+      <span id="page-info" class="page-info"></span>
+      <button id="next-page-btn" type="button" class="btn">Next</button>
+    </nav>
+  </main>
+
+  <!-- Entry Detail Modal -->
+  <dialog id="detail-modal" class="modal">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <div>
+          <h2 id="detail-title" class="modal-title"></h2>
+          <p id="detail-subtitle" class="modal-subtitle"></p>
+        </div>
+        <button id="detail-close-btn" type="button" class="btn btn-subtle" aria-label="Close">✕</button>
+      </div>
+
+      <div class="detail-body">
+        <div class="detail-cover-col">
+          <div id="detail-cover-wrap" class="detail-cover-wrap">
+            <img id="detail-cover-img" class="detail-cover-img hidden" alt="Cover image">
+            <div id="detail-cover-placeholder" class="cover-placeholder">No Cover</div>
+          </div>
+          <button id="detail-peek-btn" type="button" class="btn btn-subtle btn-full">
+            Toggle Privacy Cover
+          </button>
+          <div id="detail-meta-summary" class="meta-summary"></div>
+        </div>
+
+        <div class="detail-info-col">
+          <div class="edit-row">
+            <div id="rating-stars" class="rating-stars" role="group" aria-label="Rating"></div>
+            <button id="detail-fav-btn" type="button" class="btn">♡ Favorite</button>
+          </div>
+
+          <div class="notes-block">
+            <label for="detail-notes">Notes</label>
+            <textarea id="detail-notes" rows="3" maxlength="5000" placeholder="Add personal notes..."></textarea>
+            <div class="notes-actions">
+              <button id="save-notes-btn" type="button" class="btn btn-accent">Save Notes</button>
+              <span id="detail-save-msg" class="save-msg"></span>
+            </div>
+          </div>
+
+          <div id="detail-taxonomy" class="taxonomy-block"></div>
+
+          <div class="history-block">
+            <h3>Read History</h3>
+            <ul id="detail-history" class="history-list"></ul>
+          </div>
+
+          <div class="danger-zone">
+            <button id="delete-entry-btn" type="button" class="btn btn-danger">Delete Entry</button>
+            <span id="delete-hint" class="save-msg"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Sites Manager Modal -->
+  <dialog id="sites-modal" class="modal">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title">Allowed Sites</h2>
+          <p class="modal-subtitle">
+            Manage allowed domains and cover CDN hosts. After adding a site here, click <strong>Sync Sites</strong> in your browser extension popup.
+          </p>
+        </div>
+        <button id="sites-close-btn" type="button" class="btn btn-subtle" aria-label="Close">✕</button>
+      </div>
+
+      <div id="sites-list" class="sites-list"></div>
+
+      <form id="site-add-form" class="site-form">
+        <h3>Add Site</h3>
+        <div class="site-form-grid">
+          <label class="field">
+            <span>Label</span>
+            <input id="site-label" type="text" maxlength="80" required placeholder="e.g. Example Reader">
+          </label>
+          <label class="field">
+            <span>Slug (lowercase a-z, 0-9, -)</span>
+            <input id="site-slug" type="text" maxlength="49" required placeholder="e.g. example-reader">
+          </label>
+          <label class="field">
+            <span>Site Host (public domain)</span>
+            <input id="site-host" type="text" maxlength="253" required placeholder="e.g. example.org">
+          </label>
+          <label class="field">
+            <span>Path Pattern</span>
+            <input id="site-path" type="text" maxlength="120" value="/*" required placeholder="/read/*">
+          </label>
+          <label class="field">
+            <span>Cover CDN Hosts (comma-separated)</span>
+            <input id="site-cover-hosts" type="text" maxlength="500" placeholder="e.g. .example.org, cdn.example.org">
+          </label>
+          <label class="field">
+            <span>Adapter Type</span>
+            <select id="site-adapter">
+              <option value="generic">generic (title + cover + slug)</option>
+              <option value="custom_css">custom_css (CSS selectors)</option>
+            </select>
+          </label>
+        </div>
+
+        <details class="site-advanced">
+          <summary>Optional: Referer &amp; Custom CSS / Auto-log Regex</summary>
+          <div class="site-form-grid">
+            <label class="field">
+              <span>Cover Referer (https://...)</span>
+              <input id="site-referer" type="text" maxlength="300" placeholder="https://example.org/">
+            </label>
+            <label class="field">
+              <span>Auto-log Path Regex</span>
+              <input id="site-autolog-regex" type="text" maxlength="200" placeholder="^/read/[^/]+/2/?$">
+            </label>
+            <label class="field">
+              <span>ID Path Regex (capture group 1)</span>
+              <input id="site-id-regex" type="text" maxlength="200" placeholder="^/read/([^/]+)/">
+            </label>
+            <label class="field">
+              <span>Title CSS Selector</span>
+              <input id="site-title-sel" type="text" maxlength="200" placeholder="h1.title">
+            </label>
+            <label class="field">
+              <span>Tags CSS Selector</span>
+              <input id="site-tags-sel" type="text" maxlength="200" placeholder=".tags a">
+            </label>
+            <label class="field">
+              <span>Authors CSS Selector</span>
+              <input id="site-authors-sel" type="text" maxlength="200" placeholder=".authors a">
+            </label>
+            <label class="field">
+              <span>Cover Image CSS Selector</span>
+              <input id="site-cover-sel" type="text" maxlength="200" placeholder="#cover img">
+            </label>
+          </div>
+        </details>
+
+        <div class="notes-actions">
+          <button type="submit" class="btn btn-accent">Add Site</button>
+          <span id="site-form-msg" class="save-msg"></span>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- API Key Modal -->
+  <dialog id="key-modal" class="modal modal-small">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <h2 class="modal-title">Local API Key</h2>
+        <button id="key-close-btn" type="button" class="btn btn-subtle" aria-label="Close">✕</button>
+      </div>
+      <p class="key-help">
+        Required to edit ratings, favorites, notes, allowed sites, or delete entries. Stored only in this browser's localStorage and never embedded in code.
+      </p>
+      <form id="key-form" class="key-form">
+        <input
+          id="key-input"
+          type="password"
+          autocomplete="off"
+          placeholder="Paste API_KEY from .env"
+        >
+        <div class="key-actions">
+          <button type="submit" class="btn btn-accent">Save Key</button>
+          <button id="key-clear-btn" type="button" class="btn btn-danger">Clear Saved Key</button>
+        </div>
+      </form>
+      <p id="key-status" class="save-msg"></p>
+    </div>
+  </dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

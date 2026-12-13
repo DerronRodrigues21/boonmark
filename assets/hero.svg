@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="100%" height="100%" role="img" aria-label="Boonmark — Local-First, Security-Hardened Reading Tracker">
+  <defs>
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f17"/>
+      <stop offset="55%" stop-color="#111827"/>
+      <stop offset="100%" stop-color="#0d1322"/>
+    </linearGradient>
+    <linearGradient id="accent-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6c8cff"/>
+      <stop offset="55%" stop-color="#5eead4"/>
+      <stop offset="100%" stop-color="#8b5cf6"/>
+    </linearGradient>
+    <linearGradient id="border-sheen" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#6c8cff" stop-opacity="0.5"/>
+      <stop offset="50%" stop-color="#5eead4" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0.5"/>
+    </linearGradient>
+    <radialGradient id="glow-a" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#6c8cff" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#6c8cff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-b" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#5eead4" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#5eead4" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dot-grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.1" fill="#334155" opacity="0.45"/>
+    </pattern>
+    <style>
+      @keyframes breatheOpacity {
+        0%, 100% { opacity: 0.65; }
+        50% { opacity: 1; }
+      }
+      @keyframes floatBadge {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-4px); }
+      }
+      @keyframes pulseDot {
+        0%, 100% { opacity: 0.38; }
+        50% { opacity: 1; }
+      }
+      @keyframes scanLine {
+        0% { transform: translateX(-280px); opacity: 0; }
+        20% { opacity: 0.55; }
+        80% { opacity: 0.55; }
+        100% { transform: translateX(1200px); opacity: 0; }
+      }
+      .glow-1 { animation: breatheOpacity 7s ease-in-out infinite; }
+      .glow-2 { animation: breatheOpacity 9s ease-in-out 2s infinite; }
+      .emblem { animation: floatBadge 5.5s ease-in-out infinite; }
+      .dot-1 { animation: pulseDot 2.8s ease-in-out infinite; }
+      .dot-2 { animation: pulseDot 2.8s ease-in-out 0.5s infinite; }
+      .dot-3 { animation: pulseDot 2.8s ease-in-out 1.0s infinite; }
+      .dot-4 { animation: pulseDot 2.8s ease-in-out 1.5s infinite; }
+      .dot-5 { animation: pulseDot 2.8s ease-in-out 2.0s infinite; }
+      .shimmer { animation: scanLine 6.5s linear infinite; }
+    </style>
+  </defs>
+
+  <rect x="2" y="2" width="1196" height="316" rx="22" fill="url(#bg-grad)" stroke="url(#border-sheen)" stroke-width="1.5"/>
+  <rect x="2" y="2" width="1196" height="316" rx="22" fill="url(#dot-grid)"/>
+
+  <ellipse class="glow-1" cx="260" cy="140" rx="240" ry="150" fill="url(#glow-a)"/>
+  <ellipse class="glow-2" cx="960" cy="180" rx="250" ry="150" fill="url(#glow-b)"/>
+
+  <rect class="shimmer" x="0" y="2" width="220" height="2" fill="url(#accent-grad)"/>
+
+  <!-- Geometric Bookmark + Shield Emblem -->
+  <g class="emblem" transform="translate(88, 78)">
+    <rect x="0" y="0" width="96" height="96" rx="22" fill="#141c2e" stroke="#2d3b5e" stroke-width="1.5"/>
+    <path d="M48 16 L76 26 V49 C76 66 63 77 48 83 C33 77 20 66 20 49 V26 Z" fill="#18233c" stroke="url(#accent-grad)" stroke-width="2.5"/>
+    <path d="M38 34 H58 V63 L48 56 L38 63 Z" fill="url(#accent-grad)"/>
+  </g>
+
+  <!-- Title & Tagline -->
+  <text x="214" y="122" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif" font-size="52" font-weight="800" letter-spacing="2.5" fill="#f1f5f9">
+    BOONMARK
+  </text>
+  <text x="216" y="160" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif" font-size="20" font-weight="400" fill="#94a3b8">
+    Local-First, Security-Hardened Reading Tracker for macOS &amp; Android
+  </text>
+
+  <!-- Feature Pills (pixel-locked dots inside each pill, zero transform scale drift) -->
+  <g font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="13.5" font-weight="600" fill="#e2e8f0">
+    <g transform="translate(214, 198)">
+      <rect width="166" height="36" rx="18" fill="#151d2e" stroke="#2a3858" stroke-width="1.2"/>
+      <g class="dot-1">
+        <circle cx="20" cy="18" r="7" fill="#6c8cff" opacity="0.25"/>
+        <circle cx="20" cy="18" r="4" fill="#6c8cff"/>
+      </g>
+      <text x="35" y="22.5">PostgreSQL 16</text>
+    </g>
+
+    <g transform="translate(392, 198)">
+      <rect width="162" height="36" rx="18" fill="#151d2e" stroke="#2a3858" stroke-width="1.2"/>
+      <g class="dot-2">
+        <circle cx="20" cy="18" r="7" fill="#5eead4" opacity="0.25"/>
+        <circle cx="20" cy="18" r="4" fill="#5eead4"/>
+      </g>
+      <text x="35" y="22.5">FastAPI + CSP</text>
+    </g>
+
+    <g transform="translate(566, 198)">
+      <rect width="192" height="36" rx="18" fill="#151d2e" stroke="#2a3858" stroke-width="1.2"/>
+      <g class="dot-3">
+        <circle cx="20" cy="18" r="7" fill="#8b5cf6" opacity="0.25"/>
+        <circle cx="20" cy="18" r="4" fill="#8b5cf6"/>
+      </g>
+      <text x="35" y="22.5">Split Private MV3</text>
+    </g>
+
+    <g transform="translate(770, 198)">
+      <rect width="178" height="36" rx="18" fill="#151d2e" stroke="#2a3858" stroke-width="1.2"/>
+      <g class="dot-4">
+        <circle cx="20" cy="18" r="7" fill="#4cc38a" opacity="0.25"/>
+        <circle cx="20" cy="18" r="4" fill="#4cc38a"/>
+      </g>
+      <text x="35" y="22.5">Tailscale HTTPS</text>
+    </g>
+
+    <g transform="translate(960, 198)">
+      <rect width="184" height="36" rx="18" fill="#151d2e" stroke="#2a3858" stroke-width="1.2"/>
+      <g class="dot-5">
+        <circle cx="20" cy="18" r="7" fill="#f5b942" opacity="0.25"/>
+        <circle cx="20" cy="18" r="4" fill="#f5b942"/>
+      </g>
+      <text x="35" y="22.5">5 MB SSRF Guard</text>
+    </g>
+  </g>
+
+  <!-- Bottom subtle caption -->
+  <text x="216" y="274" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="12" fill="#64748b">
+    127.0.0.1:8000 ONLY  ·  ZERO EXTERNAL TRACKING  ·  DYNAMIC SITE ALLOWLIST  ·  OFFLINE QUEUE
+  </text>
+</svg>

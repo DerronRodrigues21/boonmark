@@ -1,0 +1,167 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 430" width="100%" height="100%" role="img" aria-label="Boonmark System Architecture Diagram">
+  <defs>
+    <linearGradient id="arch-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f17"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#6c8cff"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#5eead4"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f5b942"/>
+    </marker>
+    <style>
+      @keyframes flowDash {
+        to { stroke-dashoffset: -36; }
+      }
+      @keyframes nodePulse {
+        0%, 100% { stroke-opacity: 0.55; }
+        50% { stroke-opacity: 1; }
+      }
+      .flow-blue {
+        stroke: #6c8cff;
+        stroke-width: 2.2;
+        stroke-dasharray: 7 5;
+        fill: none;
+        animation: flowDash 1.4s linear infinite;
+      }
+      .flow-teal {
+        stroke: #5eead4;
+        stroke-width: 2.2;
+        stroke-dasharray: 7 5;
+        fill: none;
+        animation: flowDash 1.4s linear infinite;
+      }
+      .flow-amber {
+        stroke: #f5b942;
+        stroke-width: 2;
+        stroke-dasharray: 6 6;
+        fill: none;
+        animation: flowDash 1.8s linear infinite;
+      }
+      .gate-box {
+        animation: nodePulse 3.2s ease-in-out infinite;
+      }
+      .title { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif; font-weight: 700; fill: #f1f5f9; }
+      .sub { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif; font-weight: 400; fill: #94a3b8; }
+      .mono { font-family: ui-monospace, 'SF Mono', Menlo, monospace; fill: #cbd5e1; }
+      .lbl { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 11px; font-weight: 600; }
+    </style>
+  </defs>
+
+  <rect x="2" y="2" width="1096" height="426" rx="18" fill="url(#arch-bg)" stroke="#23304c" stroke-width="1.5"/>
+
+  <text x="32" y="38" class="title" font-size="16">SYSTEM ARCHITECTURE &amp; TRUST BOUNDARIES</text>
+  <text x="32" y="58" class="sub" font-size="12.5">All network ingestion passes strict Host, X-API-Key, Origin, Body Cap, and DNS/5 MB SSRF gates</text>
+
+  <!-- Left Column: Clients -->
+  <!-- Mac Brave -->
+  <g transform="translate(32, 92)">
+    <rect width="248" height="104" rx="12" fill="#151d2e" stroke="#2d3d60" stroke-width="1.4"/>
+    <text x="16" y="28" class="title" font-size="14">macOS Brave / Chromium</text>
+    <text x="16" y="48" class="sub" font-size="12">MV3 Extension (Split Private)</text>
+    <rect x="16" y="62" width="216" height="26" rx="6" fill="#0d1320" stroke="#26334d"/>
+    <text x="26" y="79" class="mono" font-size="11">optional_host_permissions</text>
+  </g>
+
+  <!-- Android Firefox -->
+  <g transform="translate(32, 224)">
+    <rect width="248" height="114" rx="12" fill="#151d2e" stroke="#2d3d60" stroke-width="1.4"/>
+    <text x="16" y="28" class="title" font-size="14">Android Firefox</text>
+    <text x="16" y="48" class="sub" font-size="12">MV3 Extension + Private Tabs</text>
+    <rect x="16" y="62" width="216" height="36" rx="6" fill="#0d1320" stroke="#26334d"/>
+    <text x="26" y="77" class="mono" font-size="11">100-item Offline Queue</text>
+    <text x="26" y="92" class="mono" font-size="10.5" fill="#f5b942">Auto-flushes on wakeup</text>
+  </g>
+
+  <!-- Tailscale Serve -->
+  <g transform="translate(332, 238)">
+    <rect width="166" height="86" rx="12" fill="#12212c" stroke="#2c5e63" stroke-width="1.4"/>
+    <text x="14" y="27" class="title" font-size="13.5">Tailscale Serve</text>
+    <text x="14" y="47" class="sub" font-size="11.5">Private Tailnet HTTPS</text>
+    <text x="14" y="68" class="mono" font-size="11">TLS -&gt; 127.0.0.1:8000</text>
+  </g>
+
+  <!-- Center: FastAPI Security Gate -->
+  <g transform="translate(556, 92)">
+    <rect class="gate-box" width="236" height="246" rx="14" fill="#141c2f" stroke="#6c8cff" stroke-width="1.8"/>
+    <text x="18" y="30" class="title" font-size="15">FastAPI Server</text>
+    <text x="18" y="49" class="mono" font-size="11.5" fill="#5eead4">127.0.0.1:8000 ONLY</text>
+
+    <g transform="translate(16, 66)">
+      <rect width="204" height="26" rx="6" fill="#0d1320" stroke="#283654"/>
+      <text x="10" y="17" class="mono" font-size="11">1. Host Header Allowlist</text>
+    </g>
+    <g transform="translate(16, 98)">
+      <rect width="204" height="26" rx="6" fill="#0d1320" stroke="#283654"/>
+      <text x="10" y="17" class="mono" font-size="11">2. 64 KB Streamed Body Cap</text>
+    </g>
+    <g transform="translate(16, 130)">
+      <rect width="204" height="26" rx="6" fill="#0d1320" stroke="#283654"/>
+      <text x="10" y="17" class="mono" font-size="11">3. X-API-Key + Origin Gate</text>
+    </g>
+    <g transform="translate(16, 162)">
+      <rect width="204" height="26" rx="6" fill="#0d1320" stroke="#283654"/>
+      <text x="10" y="17" class="mono" font-size="11">4. Strict CSP + no-referrer</text>
+    </g>
+    <g transform="translate(16, 194)">
+      <rect width="204" height="36" rx="6" fill="#0d1320" stroke="#514122"/>
+      <text x="10" y="15" class="mono" font-size="11" fill="#f5b942">5. Cover BackgroundTask</text>
+      <text x="10" y="29" class="mono" font-size="10">DNS Global IP + 5 MB Cap</text>
+    </g>
+  </g>
+
+  <!-- Right Column: Storage & UI -->
+  <!-- Postgres -->
+  <g transform="translate(848, 92)">
+    <rect width="220" height="122" rx="12" fill="#151d2e" stroke="#2d3d60" stroke-width="1.4"/>
+    <text x="16" y="28" class="title" font-size="14">PostgreSQL 16</text>
+    <text x="16" y="47" class="mono" font-size="11" fill="#5eead4">role: boonmark_app</text>
+    <text x="16" y="69" class="mono" font-size="11">· entries (GIN TEXT[])</text>
+    <text x="16" y="86" class="mono" font-size="11">· read_events (history)</text>
+    <text x="16" y="103" class="mono" font-size="11">· allowed_sites (rules)</text>
+  </g>
+
+  <!-- Local Covers + Web UI -->
+  <g transform="translate(848, 232)">
+    <rect width="220" height="106" rx="12" fill="#151d2e" stroke="#2d3d60" stroke-width="1.4"/>
+    <text x="16" y="28" class="title" font-size="14">Covers &amp; Cover-Grid UI</text>
+    <text x="16" y="49" class="mono" font-size="11">covers/{id}.{jpg|png|webp}</text>
+    <text x="16" y="68" class="sub" font-size="11.5">chmod 600 · No Spotlight</text>
+    <text x="16" y="87" class="mono" font-size="11" fill="#6c8cff">Privacy Mode: ON</text>
+  </g>
+
+  <!-- Animated Connections -->
+  <!-- Mac Brave -> FastAPI -->
+  <path class="flow-blue" d="M 280 144 H 550" marker-end="url(#arrow-blue)"/>
+  <text x="352" y="135" class="lbl" fill="#6c8cff">POST /log + X-API-Key</text>
+
+  <!-- Android -> Tailscale -->
+  <path class="flow-teal" d="M 280 281 H 326" marker-end="url(#arrow-teal)"/>
+
+  <!-- Tailscale -> FastAPI -->
+  <path class="flow-teal" d="M 498 281 H 526 V 224 H 550" marker-end="url(#arrow-teal)"/>
+  <text x="415" y="346" class="lbl" fill="#5eead4">Tailnet HTTPS</text>
+
+  <!-- FastAPI -> Postgres -->
+  <path class="flow-blue" d="M 792 152 H 842" marker-end="url(#arrow-blue)"/>
+
+  <!-- FastAPI -> Covers & UI -->
+  <path class="flow-amber" d="M 792 286 H 842" marker-end="url(#arrow-amber)"/>
+
+  <!-- Footer legend -->
+  <g transform="translate(32, 376)">
+    <rect width="1036" height="34" rx="8" fill="#0d1320" stroke="#202c44"/>
+    <circle cx="20" cy="17" r="4" fill="#6c8cff"/>
+    <text x="32" y="21" class="sub" font-size="11.5">Localhost IPC / SQL</text>
+
+    <circle cx="190" cy="17" r="4" fill="#5eead4"/>
+    <text x="202" y="21" class="sub" font-size="11.5">Private Tailnet Tunnel (No Funnel)</text>
+
+    <circle cx="445" cy="17" r="4" fill="#f5b942"/>
+    <text x="457" y="21" class="sub" font-size="11.5">5 MB Streaming Cover Fetch (Magic-Byte Verified, Zero Redirects)</text>
+  </g>
+</svg>

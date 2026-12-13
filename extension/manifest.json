@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Boonmark",
+  "version": "2.0.0",
+  "description": "Logs items you read to your local or Tailnet Boonmark server.",
+  "incognito": "split",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "alarms"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8000/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Boonmark",
+    "default_popup": "popup.html"
+  }
+}
