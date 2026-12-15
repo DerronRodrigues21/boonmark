@@ -1,10 +1,11 @@
 (() => {
   "use strict";
 
-  const STORAGE_KEY_API = "boonmark_api_key";
+  const LEGACY_STORAGE_KEY_API = "boonmark_api_key";
   const PAGE_SIZE = 48;
 
   const state = {
+    authenticated: false,
     q: "",
     site: "",
     tag: "",
@@ -96,13 +97,9 @@
 
   let slugManuallyEdited = false;
 
-  function getSavedApiKey() {
-    return window.localStorage.getItem(STORAGE_KEY_API) || "";
-  }
-
-  function updateApiKeyButton() {
-    const hasKey = Boolean(getSavedApiKey());
-    els.apiKeyBtn.textContent = hasKey ? "API Key ✓" : "Set API Key";
+  function updateAuthButton() {
+    els.apiKeyBtn.textContent = state.authenticated ? "Session ✓" : "Unlock";
+    els.keyClearBtn.classList.toggle("hidden", !state.authenticated);
   }
 
   function showBanner(message) {
@@ -128,26 +125,53 @@
     }
   }
 
+  function clearProtectedUI(message = "") {
+    state.authenticated = false;
+    state.activeDetail = null;
+    state.total = 0;
+    updateAuthButton();
+    els.statsSummary.textContent = "Locked";
+    clearNode(els.entryGrid);
+    clearNode(els.facetSites);
+    clearNode(els.facetTags);
+    clearNode(els.facetAuthors);
+    clearNode(els.facetSeries);
+    clearNode(els.facetLanguages);
+    clearNode(els.sitesList);
+    els.emptyState.classList.add("hidden");
+    els.pagination.classList.add("hidden");
+    if (els.detailModal.open) els.detailModal.close();
+    if (els.sitesModal.open) els.sitesModal.close();
+    showBanner(message || "Library locked. Click Unlock and enter your API_KEY to continue.");
+  }
+
+  function handleUnauthorized(statusMsg = "") {
+    clearProtectedUI();
+    openKeyModal(statusMsg || "Session expired or locked. Enter your API_KEY from .env.");
+  }
+
   async function apiWrite(path, method, payload) {
-    const key = getSavedApiKey();
-    if (!key) {
-      openKeyModal("Enter your API key first to save changes.");
+    if (!state.authenticated) {
+      openKeyModal("Unlock with your API key first to save changes.");
       return null;
     }
 
     const headers = {
-      "X-API-Key": key,
       "X-Requested-With": "boonmark",
     };
-    const opts = { method, headers };
+    const opts = { method, headers, credentials: "same-origin" };
     if (payload !== undefined) {
       headers["Content-Type"] = "application/json";
       opts.body = JSON.stringify(payload);
     }
 
     const resp = await fetch(path, opts);
-    if (resp.status === 401 || resp.status === 403) {
-      openKeyModal("API key rejected. Please re-enter the key from .env.");
+    if (resp.status === 401) {
+      handleUnauthorized("Session expired. Please unlock again.");
+      return null;
+    }
+    if (resp.status === 403) {
+      openKeyModal("Request blocked by origin/session policy. Reload and unlock again.");
       return null;
     }
     if (!resp.ok) {
@@ -165,8 +189,12 @@
 
   function openKeyModal(statusMsg = "") {
     els.keyInput.value = "";
+    updateAuthButton();
     els.keyStatus.textContent =
-      statusMsg || (getSavedApiKey() ? "An API key is currently saved in localStorage." : "No API key saved yet.");
+      statusMsg ||
+      (state.authenticated
+        ? "Unlocked with a signed HttpOnly session cookie."
+        : "Enter your API_KEY from .env to unlock.");
     if (!els.keyModal.open) {
       els.keyModal.showModal();
     }
@@ -252,8 +280,13 @@
   }
 
   async function loadFacets() {
+    if (!state.authenticated) return;
     try {
-      const resp = await fetch("/api/facets");
+      const resp = await fetch("/api/facets", { credentials: "same-origin" });
+      if (resp.status === 401) {
+        handleUnauthorized();
+        return;
+      }
       if (!resp.ok) return;
       const data = await resp.json();
       const s = data.stats;
@@ -358,6 +391,10 @@
   }
 
   async function loadEntries() {
+    if (!state.authenticated) {
+      openKeyModal("Enter your API_KEY from .env to unlock.");
+      return;
+    }
     showBanner("");
     renderActiveFilters();
 
@@ -377,7 +414,11 @@
     if (state.unrated) params.set("unrated", "true");
 
     try {
-      const resp = await fetch(`/api/entries?${params.toString()}`);
+      const resp = await fetch(`/api/entries?${params.toString()}`, { credentials: "same-origin" });
+      if (resp.status === 401) {
+        handleUnauthorized();
+        return;
+      }
       if (!resp.ok) {
         throw new Error(`HTTP ${resp.status}`);
       }
@@ -487,7 +528,11 @@
     els.detailCoverWrap.classList.remove("unblurred");
 
     try {
-      const resp = await fetch(`/api/entries/${entryId}`);
+      const resp = await fetch(`/api/entries/${entryId}`, { credentials: "same-origin" });
+      if (resp.status === 401) {
+        handleUnauthorized();
+        return;
+      }
       if (!resp.ok) return;
       const item = await resp.json();
       state.activeDetail = item;
@@ -543,9 +588,14 @@
 
   // Sites Manager
   async function loadSitesList() {
+    if (!state.authenticated) return;
     clearNode(els.sitesList);
     try {
-      const resp = await fetch("/api/sites");
+      const resp = await fetch("/api/sites", { credentials: "same-origin" });
+      if (resp.status === 401) {
+        handleUnauthorized();
+        return;
+      }
       if (!resp.ok) throw new Error("Failed");
       const data = await resp.json();
       const sites = data.items || [];
@@ -632,6 +682,10 @@
   }
 
   function openSitesModal() {
+    if (!state.authenticated) {
+      openKeyModal("Unlock with your API key first to manage sites.");
+      return;
+    }
     els.siteFormMsg.textContent = "";
     loadSitesList();
     if (!els.sitesModal.open) {
@@ -828,27 +882,86 @@
 
   els.keyCloseBtn.addEventListener("click", () => els.keyModal.close());
 
-  els.keyForm.addEventListener("submit", (e) => {
+  els.keyForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const val = els.keyInput.value.trim();
     if (val.length < 32) {
       els.keyStatus.textContent = "Key looks too short (expected >= 32 chars from .env).";
       return;
     }
-    window.localStorage.setItem(STORAGE_KEY_API, val);
-    els.keyInput.value = "";
-    updateApiKeyButton();
-    els.keyModal.close();
+    els.keyStatus.textContent = "Verifying...";
+    try {
+      const resp = await fetch("/api/auth/login", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Requested-With": "boonmark",
+        },
+        body: JSON.stringify({ api_key: val }),
+      });
+      if (resp.status === 401) {
+        els.keyStatus.textContent = "Invalid API key. Check .env.";
+        return;
+      }
+      if (!resp.ok) {
+        els.keyStatus.textContent = `Unlock failed (HTTP ${resp.status}).`;
+        return;
+      }
+      els.keyInput.value = "";
+      state.authenticated = true;
+      updateAuthButton();
+      showBanner("");
+      els.keyModal.close();
+      loadFacets();
+      loadEntries();
+    } catch {
+      els.keyStatus.textContent = "Could not reach the local server.";
+    }
   });
 
-  els.keyClearBtn.addEventListener("click", () => {
-    window.localStorage.removeItem(STORAGE_KEY_API);
-    updateApiKeyButton();
-    els.keyStatus.textContent = "Saved API key cleared from localStorage.";
+  els.keyClearBtn.addEventListener("click", async () => {
+    try {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "X-Requested-With": "boonmark" },
+      });
+    } catch {
+      // Clear local UI state even if offline
+    }
+    clearProtectedUI("Signed out. Click Unlock to view your library.");
+    els.keyStatus.textContent = "Signed out. Session cookie cleared.";
   });
 
-  syncBlurUI();
-  updateApiKeyButton();
-  loadFacets();
-  loadEntries();
+  async function checkAuthAndInit() {
+    try {
+      window.localStorage.removeItem(LEGACY_STORAGE_KEY_API);
+    } catch {
+      // Ignore storage errors
+    }
+    syncBlurUI();
+    updateAuthButton();
+    try {
+      const resp = await fetch("/api/auth/status", { credentials: "same-origin" });
+      if (!resp.ok) {
+        showBanner("Could not reach the local server.");
+        return;
+      }
+      const data = await resp.json();
+      if (data && data.authenticated) {
+        state.authenticated = true;
+        updateAuthButton();
+        loadFacets();
+        loadEntries();
+      } else {
+        clearProtectedUI();
+        openKeyModal("Enter your API_KEY from .env to unlock.");
+      }
+    } catch {
+      showBanner("Could not reach the local server. Make sure FastAPI and Postgres are running.");
+    }
+  }
+
+  checkAuthAndInit();
 })();

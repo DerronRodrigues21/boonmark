@@ -11,7 +11,7 @@
     <div class="topbar-row">
       <div class="brand">
         <h1>Boonmark</h1>
-        <span id="stats-summary" class="stats-summary">Loading...</span>
+        <span id="stats-summary" class="stats-summary">Locked</span>
       </div>
       <div class="topbar-actions">
         <button id="toggle-blur-btn" type="button" class="btn btn-accent" aria-pressed="true">
@@ -24,7 +24,7 @@
           Sites
         </button>
         <button id="api-key-btn" type="button" class="btn">
-          API Key
+          Unlock
         </button>
       </div>
     </div>
@@ -243,15 +243,15 @@
     </div>
   </dialog>
 
-  <!-- API Key Modal -->
+  <!-- Session Unlock Modal -->
   <dialog id="key-modal" class="modal modal-small">
     <div class="modal-shell">
       <div class="modal-header">
-        <h2 class="modal-title">Local API Key</h2>
+        <h2 class="modal-title">Unlock Library</h2>
         <button id="key-close-btn" type="button" class="btn btn-subtle" aria-label="Close">✕</button>
       </div>
       <p class="key-help">
-        Required to edit ratings, favorites, notes, allowed sites, or delete entries. Stored only in this browser's localStorage and never embedded in code.
+        Required to view your library, load cover images, or save edits. Verified on the server to set an HttpOnly, SameSite=Strict session cookie—the raw key is never stored in localStorage.
       </p>
       <form id="key-form" class="key-form">
         <input
@@ -261,8 +261,8 @@
           placeholder="Paste API_KEY from .env"
         >
         <div class="key-actions">
-          <button type="submit" class="btn btn-accent">Save Key</button>
-          <button id="key-clear-btn" type="button" class="btn btn-danger">Clear Saved Key</button>
+          <button type="submit" class="btn btn-accent">Unlock</button>
+          <button id="key-clear-btn" type="button" class="btn btn-danger hidden">Sign Out</button>
         </div>
       </form>
       <p id="key-status" class="save-msg"></p>

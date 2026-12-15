@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import hmac
 import ipaddress
 import logging
@@ -90,6 +91,8 @@ for _extra_origin in os.environ.get("EXTRA_ALLOWED_ORIGINS", "").split(","):
 ALLOWED_HOSTS = frozenset(_BASE_HOSTS)
 ALLOWED_ORIGINS = frozenset(_BASE_ORIGINS)
 
+SESSION_COOKIE_NAME = "boonmark_session"
+SESSION_TTL_SECONDS = 30 * 24 * 60 * 60  # 30 days
 MAX_REQUEST_BODY_BYTES = 65_536  # 64 KB
 MAX_COVER_BYTES = 5 * 1024 * 1024  # 5 MB
 MAX_ENTRY_ID = 999_999_999_999
@@ -294,7 +297,7 @@ async def unhandled_exception_handler(_request: Request, exc: Exception) -> JSON
 
 
 # ---------------------------------------------------------------------------
-# Auth helpers
+# Auth & Signed HttpOnly Session helpers
 # ---------------------------------------------------------------------------
 def _reject_query_key(request: Request) -> None:
     lowered = {k.lower() for k in request.query_params.keys()}
@@ -302,31 +305,77 @@ def _reject_query_key(request: Request) -> None:
         raise HTTPException(status_code=400, detail="API key must not be sent in query string")
 
 
-def _verify_api_key(request: Request) -> None:
-    _reject_query_key(request)
+def _make_session_token() -> str:
+    ts = str(int(time.time()))
+    nonce = secrets.token_hex(16)
+    payload = f"{ts}.{nonce}"
+    sig = hmac.new(API_KEY.encode("utf-8"), payload.encode("ascii"), hashlib.sha256).hexdigest()
+    return f"{payload}.{sig}"
+
+
+def _has_valid_session_cookie(request: Request) -> bool:
+    token = request.cookies.get(SESSION_COOKIE_NAME, "")
+    parts = token.split(".")
+    if len(parts) != 3:
+        return False
+    ts_str, nonce, provided_sig = parts
+    if not ts_str.isdigit() or len(nonce) != 32 or len(provided_sig) != 64:
+        return False
+    issued_at = int(ts_str)
+    now = int(time.time())
+    if issued_at > now + 60 or now - issued_at > SESSION_TTL_SECONDS:
+        return False
+    payload = f"{ts_str}.{nonce}"
+    expected_sig = hmac.new(
+        API_KEY.encode("utf-8"), payload.encode("ascii"), hashlib.sha256
+    ).hexdigest()
+    return hmac.compare_digest(provided_sig, expected_sig)
+
+
+def _has_valid_api_key(request: Request) -> bool:
     provided = request.headers.get("x-api-key", "")
-    if not provided or not hmac.compare_digest(provided, API_KEY):
-        raise HTTPException(status_code=401, detail="Unauthorized")
+    return bool(provided) and hmac.compare_digest(provided, API_KEY)
 
 
-def require_api_key(request: Request) -> None:
-    _verify_api_key(request)
-
-
-def require_ui_write_auth(request: Request) -> None:
-    """
-    PATCH/DELETE and site mutations require:
-    1) Valid X-API-Key (constant-time comparison), AND
-    2) If an Origin header is present (browser request), Origin MUST match the strict
-       allowlist AND X-Requested-With: boonmark must be sent.
-    """
-    _verify_api_key(request)
+def _enforce_browser_csrf(request: Request) -> None:
     origin = request.headers.get("origin")
     if origin is not None:
         if origin not in ALLOWED_ORIGINS:
             raise HTTPException(status_code=403, detail="Forbidden origin")
         if request.headers.get("x-requested-with") != "boonmark":
             raise HTTPException(status_code=403, detail="Missing required header")
+
+
+def require_api_key(request: Request) -> None:
+    _reject_query_key(request)
+    if not _has_valid_api_key(request):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+def require_read_auth(request: Request) -> None:
+    """All data & cover reads require a valid X-API-Key header or signed HttpOnly session cookie."""
+    _reject_query_key(request)
+    if not (_has_valid_api_key(request) or _has_valid_session_cookie(request)):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+def require_ui_write_auth(request: Request) -> None:
+    """
+    PATCH/DELETE and site mutations require:
+    1) Valid X-API-Key header OR valid signed HttpOnly session cookie, AND
+    2) If an Origin header is present (browser request), Origin MUST match the strict
+       allowlist AND X-Requested-With: boonmark must be sent.
+    3) If authenticated via session cookie (without X-API-Key), X-Requested-With: boonmark
+       is always required even if Origin is absent.
+    """
+    _reject_query_key(request)
+    has_key = _has_valid_api_key(request)
+    has_cookie = _has_valid_session_cookie(request)
+    if not (has_key or has_cookie):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    _enforce_browser_csrf(request)
+    if not has_key and request.headers.get("x-requested-with") != "boonmark":
+        raise HTTPException(status_code=403, detail="Missing required header")
 
 
 # ---------------------------------------------------------------------------
@@ -486,6 +535,12 @@ def _clean_str_list(values: list[str], *, max_items: int, max_len: int = 100) ->
             seen.add(item)
             out.append(item)
     return out
+
+
+class AuthLoginIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    api_key: str = Field(min_length=32, max_length=256)
 
 
 class EntryLogIn(BaseModel):
@@ -895,6 +950,60 @@ def health() -> dict[str, Any]:
     return {"ok": True}
 
 
+@app.get("/api/auth/status")
+def auth_status(request: Request) -> JSONResponse:
+    _reject_query_key(request)
+    authenticated = _has_valid_api_key(request) or _has_valid_session_cookie(request)
+    return JSONResponse({"authenticated": authenticated}, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/auth/login")
+def auth_login(body: AuthLoginIn, request: Request) -> JSONResponse:
+    _reject_query_key(request)
+    _enforce_browser_csrf(request)
+    if not hmac.compare_digest(body.api_key.strip(), API_KEY):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    is_https = (
+        request.headers.get("x-forwarded-proto", "").lower() == "https"
+        or request.url.scheme == "https"
+    )
+    resp = JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
+    resp.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=_make_session_token(),
+        max_age=SESSION_TTL_SECONDS,
+        path="/",
+        httponly=True,
+        samesite="strict",
+        secure=is_https,
+    )
+    return resp
+
+
+@app.post("/api/auth/logout")
+def auth_logout(request: Request) -> JSONResponse:
+    _enforce_browser_csrf(request)
+    if (
+        _has_valid_session_cookie(request)
+        and not _has_valid_api_key(request)
+        and request.headers.get("x-requested-with") != "boonmark"
+    ):
+        raise HTTPException(status_code=403, detail="Missing required header")
+    is_https = (
+        request.headers.get("x-forwarded-proto", "").lower() == "https"
+        or request.url.scheme == "https"
+    )
+    resp = JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
+    resp.delete_cookie(
+        key=SESSION_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        samesite="strict",
+        secure=is_https,
+    )
+    return resp
+
+
 @app.post("/log", dependencies=[Depends(require_api_key)])
 def log_entry(entry: EntryLogIn, background_tasks: BackgroundTasks) -> dict[str, Any]:
     params = entry.model_dump()
@@ -1011,7 +1120,7 @@ def log_entry(entry: EntryLogIn, background_tasks: BackgroundTasks) -> dict[str,
     return {"ok": True, "id": row_id, "site": entry.site, "external_id": entry.external_id, "status": status}
 
 
-@app.get("/api/entries")
+@app.get("/api/entries", dependencies=[Depends(require_read_auth)])
 def list_entries(
     q: str | None = Query(default=None, max_length=200),
     site: str | None = Query(default=None, max_length=50),
@@ -1121,7 +1230,7 @@ def list_entries(
     }
 
 
-@app.get("/api/entries/{entry_id}")
+@app.get("/api/entries/{entry_id}", dependencies=[Depends(require_read_auth)])
 def get_entry(entry_id: int) -> dict[str, Any]:
     if entry_id < 1 or entry_id > MAX_ENTRY_ID:
         raise HTTPException(status_code=404, detail="Not found")
@@ -1219,7 +1328,7 @@ def delete_entry(entry_id: int) -> dict[str, Any]:
     return {"ok": True, "deleted": entry_id}
 
 
-@app.get("/api/facets")
+@app.get("/api/facets", dependencies=[Depends(require_read_auth)])
 def get_facets() -> dict[str, Any]:
     with psycopg.connect(DATABASE_URL, row_factory=dict_row) as conn:
         stats = conn.execute(
@@ -1279,7 +1388,7 @@ _SITE_SELECT_COLS = """
 """
 
 
-@app.get("/api/sites")
+@app.get("/api/sites", dependencies=[Depends(require_read_auth)])
 def list_sites() -> dict[str, Any]:
     with psycopg.connect(DATABASE_URL, row_factory=dict_row) as conn:
         rows = conn.execute(
@@ -1412,7 +1521,7 @@ def delete_site(site_id: int) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Static & Cover Routes
 # ---------------------------------------------------------------------------
-@app.get("/covers/{filename}")
+@app.get("/covers/{filename}", dependencies=[Depends(require_read_auth)])
 def serve_cover(filename: str) -> FileResponse:
     if not COVER_FILENAME_RE.fullmatch(filename):
         raise HTTPException(status_code=404, detail="Not found")
@@ -1427,7 +1536,7 @@ def serve_cover(filename: str) -> FileResponse:
         media_type=COVER_MEDIA_TYPES[ext],
         headers={
             "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "private, max-age=86400",
+            "Cache-Control": "private, no-store",
         },
     )
 

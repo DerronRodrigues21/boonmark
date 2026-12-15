@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 import os
+import secrets
 import socket
 import sys
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -147,8 +151,152 @@ class SecurityMiddlewareAndAuthTests(unittest.TestCase):
 
     def test_cover_route_blocks_svg_and_path_traversal(self) -> None:
         for bad_name in ("1.svg", "abc.jpg", "../server.py", "..%2fserver.py", "1.jpg.svg"):
-            resp = self.client.get(f"/covers/{bad_name}")
+            resp = self.client.get(f"/covers/{bad_name}", headers={"X-API-Key": TEST_API_KEY})
             self.assertEqual(resp.status_code, 404, f"Expected 404 for /covers/{bad_name}")
+
+    def test_all_data_and_cover_reads_require_auth(self) -> None:
+        protected_paths = (
+            "/api/entries",
+            "/api/entries/1",
+            "/api/facets",
+            "/api/sites",
+            "/covers/1.jpg",
+        )
+        for path in protected_paths:
+            resp = self.client.get(path)
+            self.assertEqual(resp.status_code, 401, f"Expected 401 without auth for {path}")
+
+        # Wrong key -> 401
+        r_wrong = self.client.get("/api/entries", headers={"X-API-Key": "b" * 64})
+        self.assertEqual(r_wrong.status_code, 401)
+
+        # Key in query string -> 400
+        r_query = self.client.get(f"/api/entries?api_key={TEST_API_KEY}")
+        self.assertEqual(r_query.status_code, 400)
+
+    def test_auth_status_login_cookie_and_logout_lifecycle(self) -> None:
+        # Unauthenticated status
+        r_status0 = self.client.get("/api/auth/status")
+        self.assertEqual(r_status0.status_code, 200)
+        self.assertEqual(r_status0.json(), {"authenticated": False})
+        self.assertEqual(r_status0.headers.get("cache-control"), "no-store")
+
+        # Status with X-API-Key header
+        r_status_key = self.client.get("/api/auth/status", headers={"X-API-Key": TEST_API_KEY})
+        self.assertEqual(r_status_key.status_code, 200)
+        self.assertEqual(r_status_key.json(), {"authenticated": True})
+
+        # Login with wrong key -> 401
+        r_bad_login = self.client.post(
+            "/api/auth/login",
+            json={"api_key": "b" * 64},
+            headers={"Origin": "http://127.0.0.1:8000", "X-Requested-With": "boonmark"},
+        )
+        self.assertEqual(r_bad_login.status_code, 401)
+        self.assertIsNone(r_bad_login.headers.get("set-cookie"))
+
+        # Login CSRF checks (foreign Origin / missing X-Requested-With) -> 403
+        r_bad_origin = self.client.post(
+            "/api/auth/login",
+            json={"api_key": TEST_API_KEY},
+            headers={"Origin": "https://evil.example", "X-Requested-With": "boonmark"},
+        )
+        self.assertEqual(r_bad_origin.status_code, 403)
+
+        r_no_hdr = self.client.post(
+            "/api/auth/login",
+            json={"api_key": TEST_API_KEY},
+            headers={"Origin": "http://127.0.0.1:8000"},
+        )
+        self.assertEqual(r_no_hdr.status_code, 403)
+
+        # Valid login sets HttpOnly; SameSite=Strict cookie
+        r_login = self.client.post(
+            "/api/auth/login",
+            json={"api_key": TEST_API_KEY},
+            headers={"Origin": "http://127.0.0.1:8000", "X-Requested-With": "boonmark"},
+        )
+        self.assertEqual(r_login.status_code, 200)
+        set_cookie = r_login.headers.get("set-cookie", "").lower()
+        self.assertIn(f"{server.SESSION_COOKIE_NAME}=", set_cookie)
+        self.assertIn("httponly", set_cookie)
+        self.assertIn("samesite=strict", set_cookie)
+
+        # Over reverse-proxied HTTPS (Tailscale serve), Secure flag is also set
+        https_client = TestClient(server.app, base_url="http://127.0.0.1:8000")
+        r_https_login = https_client.post(
+            "/api/auth/login",
+            json={"api_key": TEST_API_KEY},
+            headers={
+                "Origin": "http://127.0.0.1:8000",
+                "X-Requested-With": "boonmark",
+                "X-Forwarded-Proto": "https",
+            },
+        )
+        self.assertEqual(r_https_login.status_code, 200)
+        self.assertIn("secure", r_https_login.headers.get("set-cookie", "").lower())
+
+        # Session cookie authenticates status, cover route, and UI writes (with CSRF header)
+        r_status1 = self.client.get("/api/auth/status")
+        self.assertEqual(r_status1.json(), {"authenticated": True})
+
+        r_cover = self.client.get("/covers/999999.jpg")
+        self.assertEqual(r_cover.status_code, 404)
+
+        # Cookie-authenticated write without X-Requested-With -> 403 (even without Origin)
+        r_write_no_hdr = self.client.patch(
+            "/api/entries/1",
+            json={"favorite": True},
+        )
+        self.assertEqual(r_write_no_hdr.status_code, 403)
+
+        # Cookie-authenticated write with Origin + X-Requested-With passes auth -> reaches 422 validation
+        r_write_ok_auth = self.client.post(
+            "/api/sites",
+            json={"slug": "bad1", "label": "Bad", "site_host": "127.0.0.1"},
+            headers={"Origin": "http://127.0.0.1:8000", "X-Requested-With": "boonmark"},
+        )
+        self.assertEqual(r_write_ok_auth.status_code, 422)
+
+        # Logout without X-Requested-With while cookie-authenticated -> 403
+        r_logout_no_hdr = self.client.post("/api/auth/logout")
+        self.assertEqual(r_logout_no_hdr.status_code, 403)
+
+        # Valid logout clears session cookie
+        r_logout = self.client.post(
+            "/api/auth/logout",
+            headers={"Origin": "http://127.0.0.1:8000", "X-Requested-With": "boonmark"},
+        )
+        self.assertEqual(r_logout.status_code, 200)
+        self.assertEqual(self.client.get("/api/auth/status").json(), {"authenticated": False})
+        self.assertEqual(self.client.get("/api/entries").status_code, 401)
+
+    def test_tampered_and_expired_session_cookies_rejected(self) -> None:
+        valid_token = server._make_session_token()
+        tampered = valid_token[:-1] + ("0" if valid_token[-1] != "0" else "1")
+
+        expired_ts = str(int(time.time()) - server.SESSION_TTL_SECONDS - 10)
+        expired_nonce = secrets.token_hex(16)
+        expired_payload = f"{expired_ts}.{expired_nonce}"
+        expired_sig = hmac.new(
+            TEST_API_KEY.encode("utf-8"), expired_payload.encode("ascii"), hashlib.sha256
+        ).hexdigest()
+        expired_token = f"{expired_payload}.{expired_sig}"
+
+        future_ts = str(int(time.time()) + 3600)
+        future_nonce = secrets.token_hex(16)
+        future_payload = f"{future_ts}.{future_nonce}"
+        future_sig = hmac.new(
+            TEST_API_KEY.encode("utf-8"), future_payload.encode("ascii"), hashlib.sha256
+        ).hexdigest()
+        future_token = f"{future_payload}.{future_sig}"
+
+        for bad_cookie in (tampered, expired_token, future_token, "malformed", "123.short.sig"):
+            fresh = TestClient(server.app, base_url="http://127.0.0.1:8000")
+            hdr = {"Cookie": f"{server.SESSION_COOKIE_NAME}={bad_cookie}"}
+            self.assertEqual(fresh.get("/api/entries", headers=hdr).status_code, 401)
+            self.assertEqual(fresh.get("/covers/1.jpg", headers=hdr).status_code, 401)
+            self.assertEqual(fresh.get("/api/auth/status", headers=hdr).json(), {"authenticated": False})
 
 
 class SSRFAndSanitizerUnitTests(unittest.TestCase):

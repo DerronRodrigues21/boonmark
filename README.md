@@ -56,13 +56,13 @@
 
 | Layer | Protection Implemented |
 |---|---|
-| **Network Binding** | `uvicorn` binds strictly to `127.0.0.1:8000` (never `0.0.0.0`). Remote Android access uses private **`tailscale serve`** only—never `tailscale funnel`. |
+| **Network Binding** | `uvicorn` binds strictly to `127.0.0.1:8000` (never `0.0.0.0`). Remote Android access uses private **`tailscale serve`** only—never `tailscale funnel`—and pairs cleanly with **Tailnet Lock** so only hardware-signed nodes can join your Tailnet. |
 | **DNS-Rebinding Defense** | Pure ASGI `HostAllowlistMiddleware` rejects any `Host` header not in `{"127.0.0.1:8000", "localhost:8000"}` or explicit `.env` `EXTRA_ALLOWED_HOSTS` (`400`). |
 | **Least-Privilege DB** | App connects as `boonmark_app` (`NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT`), granted access only to `entries`, `read_events`, `allowed_sites`, and their sequences (`REVOKE CREATE ON SCHEMA public FROM PUBLIC`). |
-| **Authentication & CSRF** | `POST /log` requires `X-API-Key` verified with `hmac.compare_digest`. Browser `PATCH`/`DELETE`/site writes additionally require strict `Origin` allowlist + `X-Requested-With: boonmark`. Keys are never embedded in static JS or accepted in query strings. |
+| **Read & Write Auth + CSRF** | Every data endpoint (`GET /api/*`), cover image (`GET /covers/*`), and write endpoint requires either `X-API-Key` (`hmac.compare_digest`) or a stateless HMAC-SHA256 signed **`HttpOnly; SameSite=Strict`** session cookie (`Secure` over HTTPS) issued via `POST /api/auth/login`. Browser writes/logout also enforce strict `Origin` allowlisting + `X-Requested-With: boonmark`. Raw keys are never embedded in static JS, stored in `localStorage`, or accepted in query strings. |
 | **Surface & Body Limits** | `/docs`, `/redoc`, `/openapi.json`, and `debug` disabled. `BodySizeLimitMiddleware` enforces a **64 KB** cap on both `Content-Length` and chunked/streamed bodies (`413`). |
 | **Dynamic SSRF Guard** | Site rules reject raw IPs, wildcards (`*`), `localhost`, and `.local`/`.internal`/`.lan`/`.home`/`.arpa`. Cover downloads enforce HTTPS-only, port `443`, `follow_redirects=False`, live DNS global-IP checks (including IPv4-mapped IPv6), a **5 MB** streaming byte cap, and magic-byte validation. |
-| **Safe Media & CSP** | `/covers/{filename}` matches `^\d+\.(jpg|png|webp)$` only (SVG blocked) with `X-Content-Type-Options: nosniff`. Every response enforces `Content-Security-Policy: default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` and `Referrer-Policy: no-referrer`. |
+| **Safe Media & CSP** | `/covers/{filename}` requires authentication, matches `^\d+\.(jpg|png|webp)$` only (SVG blocked), and sets `X-Content-Type-Options: nosniff` + `Cache-Control: private, no-store`. Every response enforces `Content-Security-Policy: default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` and `Referrer-Policy: no-referrer`. |
 | **Zero-Leak Logging & XSS** | `--no-access-log` + custom middleware log only method, path (no query string), and status code. UI renders all user/site strings via `textContent` (never `innerHTML`). |
 | **Extension Isolation** | Zero hardcoded `<all_urls>`—uses `optional_host_permissions` (`permissions.request` per domain). `background.js` validates `sender.id` and `sender.tab.url`, and never sends `apiKey` to `content.js`. |
 | **Disk & Spotlight Privacy** | `.env` and `covers/` files use `chmod 600`; `.metadata_never_index` markers prevent Spotlight indexing of covers and backups. |
@@ -105,13 +105,13 @@ pip install -r requirements.txt
 uvicorn server:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-Open **`http://127.0.0.1:8000`**, click **Set API Key**, paste `API_KEY` from `.env`, and add your reading sites under **Sites**.
+Open **`http://127.0.0.1:8000`**, click **Unlock**, paste `API_KEY` from `.env` (exchanged for an `HttpOnly; SameSite=Strict` session cookie), and add your reading sites under **Sites**.
 
 ### 4. Run the Security Test Suite (No Live DB Required)
 ```bash
 python3 -m unittest discover -s tests -v
 ```
-Verifies disabled API docs, security headers, DNS-rebinding `Host` allowlisting, 64 KB declared & streamed body caps, `X-API-Key` + `Origin`/`X-Requested-With` auth, SSRF IP/DNS/host allowlisting, 5 MB cover cap, magic-byte validation (blocking SVG/HTML), and `ILIKE` escaping.
+Verifies disabled API docs, security headers, DNS-rebinding `Host` allowlisting, 64 KB declared & streamed body caps, full read/write auth, signed `HttpOnly` session login/logout & tamper/expiry rejection, `Origin`/`X-Requested-With` CSRF defenses, SSRF IP/DNS/host allowlisting, 5 MB cover cap, magic-byte validation (blocking SVG/HTML), and `ILIKE` escaping.
 
 ---
 
@@ -150,6 +150,7 @@ Verifies disabled API docs, security headers, DNS-rebinding `Host` allowlisting,
    ```
 5. Self-distribute/sign `dist/boonmark-firefox.xpi` via Mozilla Developer Hub (*"On your own"*), transfer it to Android, and install via **Firefox → Settings → About Firefox (tap logo 5×) → Install extension from file**.
 6. In the extension popup (`⋮ → Extensions → Boonmark`), set **Server URL** to `https://your-node.your-tailnet.ts.net`, save your `API_KEY`, tap **Sync Sites**, and **Enable** your sites.
+7. *(Optional, zero-trust hardening)* Enable **Tailnet Lock** (`Tailscale lock init` + `Tailscale lock sign`) so every node joining your Tailnet must be cryptographically signed by your own trusted device rather than Tailscale's coordination server alone.
 
 </details>
 
@@ -175,17 +176,20 @@ Verifies disabled API docs, security headers, DNS-rebinding `Host` allowlisting,
 | Method &amp; Path | Purpose | Auth |
 |---|---|---|
 | `GET /health` | Database connectivity check | Host allowlist |
+| `GET /api/auth/status` | Check whether current request/cookie is authenticated | Host allowlist |
+| `POST /api/auth/login` | Exchange `API_KEY` for signed `HttpOnly; SameSite=Strict` session cookie | `API_KEY` body + `Origin` + `X-Requested-With` |
+| `POST /api/auth/logout` | Clear session cookie | `Origin` + `X-Requested-With` |
 | `POST /log` | Log/debounce entry (`created \| updated \| debounced`) + queue cover download | `X-API-Key` |
-| `GET /api/entries` | Paginated search, facet filtering (`site`, `tag`, `author`, `series`, `language`, `favorite`, `unrated`), sort | Host allowlist |
-| `GET /api/entries/{id}` | Entry detail + recent `read_events` | Host allowlist |
-| `PATCH /api/entries/{id}` | Update `rating`, `favorite`, `notes` | `X-API-Key` + `Origin` + `X-Requested-With` |
-| `DELETE /api/entries/{id}` | Delete entry + local cover image | `X-API-Key` + `Origin` + `X-Requested-With` |
-| `GET /api/facets` | Library stats + top sites/tags/authors/series/languages | Host allowlist |
-| `GET /api/sites` | List configured `allowed_sites` | Host allowlist |
-| `POST /api/sites` | Add a validated site &amp; cover CDN rule | `X-API-Key` + `Origin` + `X-Requested-With` |
-| `PATCH /api/sites/{id}` | Toggle or update a site rule | `X-API-Key` + `Origin` + `X-Requested-With` |
-| `DELETE /api/sites/{id}` | Remove a site rule | `X-API-Key` + `Origin` + `X-Requested-With` |
-| `GET /covers/{filename}` | Serve regex-validated local cover (`jpg \| png \| webp`) | Host allowlist |
+| `GET /api/entries` | Paginated search, facet filtering (`site`, `tag`, `author`, `series`, `language`, `favorite`, `unrated`), sort | `X-API-Key` or `HttpOnly` session |
+| `GET /api/entries/{id}` | Entry detail + recent `read_events` | `X-API-Key` or `HttpOnly` session |
+| `PATCH /api/entries/{id}` | Update `rating`, `favorite`, `notes` | `X-API-Key` or `HttpOnly` session + `Origin` + `X-Requested-With` |
+| `DELETE /api/entries/{id}` | Delete entry + local cover image | `X-API-Key` or `HttpOnly` session + `Origin` + `X-Requested-With` |
+| `GET /api/facets` | Library stats + top sites/tags/authors/series/languages | `X-API-Key` or `HttpOnly` session |
+| `GET /api/sites` | List configured `allowed_sites` | `X-API-Key` or `HttpOnly` session |
+| `POST /api/sites` | Add a validated site &amp; cover CDN rule | `X-API-Key` or `HttpOnly` session + `Origin` + `X-Requested-With` |
+| `PATCH /api/sites/{id}` | Toggle or update a site rule | `X-API-Key` or `HttpOnly` session + `Origin` + `X-Requested-With` |
+| `DELETE /api/sites/{id}` | Remove a site rule | `X-API-Key` or `HttpOnly` session + `Origin` + `X-Requested-With` |
+| `GET /covers/{filename}` | Serve regex-validated local cover (`jpg \| png \| webp`, `no-store`) | `X-API-Key` or `HttpOnly` session |
 
 ```text
 boonmark/
